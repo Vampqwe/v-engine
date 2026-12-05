@@ -1,0 +1,58 @@
+{
+    "name": "v-engine/core",
+    "description": "Lightweight modular PHP framework for building PHP 8.2+ applications.",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "php-di/php-di": "^7.0",
+        "vlucas/phpdotenv": "^5.6"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.64",
+        "phpunit/phpunit": "^11.5",
+        "phpstan/phpstan": "^2.1"
+    },
+    "suggest": {
+        "ext-redis": "Required when CACHE_DRIVER, SESSION_DRIVER, RATE_LIMIT_DRIVER, or QUEUE_DRIVER is set to redis."
+    },
+    "autoload": {
+        "psr-4": {
+            "VEngine\\": "src/",
+            "App\\": "app/",
+            "Sites\\": "sites/",
+            "Modules\\": "modules/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "cs:check": "php-cs-fixer fix --dry-run --diff --no-interaction",
+        "cs:fix": "php-cs-fixer fix --no-interaction",
+        "strict:check": "@php bin/check-strict-types.php",
+        "test": "phpunit",
+        "phpstan": "phpstan analyse --no-progress --memory-limit=1G",
+        "security:audit": "@composer audit --locked --no-interaction",
+        "console": "php bin/console.php",
+        "migrate": "php bin/console.php migrate",
+        "admin:create": "php bin/console.php admin:create",
+        "cache:clear": "php bin/console.php cache:clear",
+        "cache:gc": "php bin/console.php cache:gc",
+        "cache:failover-replay": "php bin/console.php cache:failover-replay",
+        "assets:publish": "php bin/console.php assets:publish",
+        "seo:generate": "php bin/console.php seo:generate",
+        "rate-limit:gc": "php bin/console.php rate-limit:gc",
+        "queue:work": "php bin/console.php queue:work"
+    },
+    "config": {
+        "platform": {
+            "php": "8.2.0"
+        }
+    }
+}

@@ -1,0 +1,31 @@
+import os
+
+# Укажите путь к папке с файлами. 
+# "." означает текущую папку, где запущен скрипт.
+folder_path = "." 
+
+count = 0
+for filename in os.listdir(folder_path):
+    filepath = os.path.join(folder_path, filename)
+    
+    # Пропускаем директории (папки)
+    if os.path.isdir(filepath):
+        continue
+        
+    # Пропускаем файлы, которые уже имеют расширение .html
+    if filename.endswith(".html"):
+        continue
+        
+    # Разделяем имя файла и его текущее расширение
+    name, ext = os.path.splitext(filename)
+    
+    # Формируем новое имя с расширением .html
+    new_filename = f"{name}.html"
+    new_filepath = os.path.join(folder_path, new_filename)
+    
+    # Переименовываем файл
+    os.rename(filepath, new_filepath)
+    print(f"✅ Переименовано: '{filename}' -> '{new_filename}'")
+    count += 1
+
+print(f"\n🎉 Готово! Всего переименовано файлов: {count}")

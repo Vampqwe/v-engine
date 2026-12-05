@@ -1,0 +1,11 @@
+/vendor/
+/log/*.log
+/storage/cache/*
+!/storage/cache/.gitkeep
+/storage/cache/redis-fallback/
+/storage/cache/sites/
+/.osp/
+.env
+config.env
+.php-cs-fixer.cache
+.phpunit.cache/

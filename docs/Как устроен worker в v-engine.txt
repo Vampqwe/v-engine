@@ -1,0 +1,72 @@
+Как устроен worker в v-engine/core
+Точка входа: php bin/queue-worker.php (эквивалент php bin/console.php queue:work)
+Опции: --queue=<имя> (по умолчанию default), --timeout=<сек> (время жизни процесса, текущее задание дорабатывается), --tries=<N> (переопределяет Job::tries())
+Graceful shutdown по SIGTERM/SIGINT через pcntl (если расширение доступно)
+Драйверы: file (одна машина, локальный диск), redis (несколько узлов), sync — worker не поддерживает (выбросит ошибку)
+Failed-задания пишутся в storage/cache/sites/<APP_SITE>/queue/failed/<queue>/
+Разрешённые задания — только FQCN из allowlist QUEUE_JOBS (плюс ListenerJob добавляется автоматически при включённом модуле Events)
+
+Шаг 1. Настройка .env
+APP_SITE=Corporate              # сайт должен существовать в sites/
+QUEUE_DRIVER=redis              # или file для одного узла
+QUEUE_VISIBILITY_TIMEOUT=300    # больше максимальной длительности задания!
+QUEUE_JOBS=App\Jobs\SendMailJob,App\Jobs\GenerateReportJob
+# для redis-драйвера:
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+REDIS_PASSWORD=
+REDIS_DB=0
+Требования: PHP 8.2+, ext-redis (для QUEUE_DRIVER=redis), желательно ext-pcntl (иначе graceful shutdown недоступен — процесс будет убит по SIGKILL/таймауту supervise­ра).
+
+Шаг 2. systemd unit (рекомендуемый способ)
+/etc/systemd/system/vengine-worker@.service (шаблон — можно запускать несколько экземпляров на очередь):
+[Unit]
+Description=v-engine queue worker (%i)
+After=network.target redis.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/vengine
+ExecStart=/usr/bin/php bin/queue-worker.php --queue=%i --timeout=3600
+Environment=APP_SITE=Corporate
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=600
+Nice=10
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now vengine-worker@default
+sudo systemctl status vengine-worker@default
+journalctl -u vengine-worker@default -f
+Зачем --timeout=3600: периодический перезапуск процесса освобождает память и подхватывает новый код после деплоя без ручного рестарта. TimeoutStopSec должен быть ≥ самой длинной задачи, чтобы systemd дождался завершения текущего задания.
+
+Вариант с Supervisor
+/etc/supervisor/conf.d/vengine-worker.conf:
+[program:vengine-worker]
+command=/usr/bin/php /var/www/vengine/bin/queue-worker.php --queue=default --timeout=3600
+directory=/var/www/vengine
+user=www-data
+numprocs=2
+process_name=%(program_name)s_%(process_num)02d
+autostart=true
+autorestart=true
+stopsignal=TERM
+stopwaitsecs=600
+stdout_logfile=/var/log/vengine/worker.log
+stderr_logfile=/var/log/vengine/worker-error.log
+environment=APP_SITE="Corporate"
+sudo supervisorctl reread && sudo supervisorctl update && sudo supervisorctl start vengine-worker:
+
+Важные нюансы (из кода движка)
+Visibility timeout: если задача выполняется дольше QUEUE_VISIBILITY_TIMEOUT, она будет зарезервирована вторым worker'ом повторно. Доставка at-least-once — обработчики обязаны быть идемпотентными.
+Несколько worker'ов: безопасно с redis-драйвером (атомарное резервирование Lua-скриптами). С file-драйвером — только в пределах одной машины с общим локальным диском; для кластера обязателен Redis.
+Новое задание не обрабатывается? Проверьте, что его FQCN добавлен в QUEUE_JOBS — иначе оно попадёт в failed как «неизвестное задание».
+Деплой: после обновления кода сделайте systemctl restart vengine-worker@* (или дождитесь естественного --timeout).
+Мониторинг: следите за каталогом storage/cache/sites/<APP_SITE>/queue/failed/ и записями лога [Queue] — туда попадают исчерпавшие попытки задания. Повторного запуска failed-заданий из коробки нет — файлы можно вернуть в очередь, переместив их обратно в каталог pending-файлов driver'а.
